@@ -132,6 +132,17 @@ fi
 
 # canary 模式：验证可编性即止，不收集固件（与正式构建同配置，均为无 WiFi）
 if [[ $Build_Mod == "canary" ]]; then
+    # 前置依赖闸：先单编高频踩坑包（依赖/打包类错误最快在这里暴露），失败即停，
+    # 不浪费 3 小时全量构建。PREFLIGHT_PKGS 置空可跳过。
+    PREFLIGHT_PKGS="${PREFLIGHT_PKGS:-package/feeds/packages/libffi package/feeds/packages/glib2}"
+    if [[ -n "$PREFLIGHT_PKGS" ]]; then
+        echo "=== 前置依赖闸：$PREFLIGHT_PKGS ==="
+        if ! make -j$(($(nproc) + 1)) $PREFLIGHT_PKGS; then
+            echo "=== 前置闸失败：上述包依赖/打包不完整，终止，不进入全量构建 ==="
+            exit 1
+        fi
+        echo "=== 前置闸通过 ==="
+    fi
     make download -j$(($(nproc) * 2))
     make -j$(($(nproc) + 1)) || make -j1 V=s
     echo "canary 构建通过"
