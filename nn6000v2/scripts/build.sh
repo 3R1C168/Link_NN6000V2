@@ -134,17 +134,28 @@ fi
 if [[ $Build_Mod == "canary" ]]; then
     # 前置依赖闸：先单编高频踩坑包（依赖/打包类错误最快在这里暴露），失败即停，
     # 不浪费 3 小时全量构建。PREFLIGHT_PKGS 置空可跳过。
-    PREFLIGHT_PKGS="${PREFLIGHT_PKGS-package/feeds/packages/libffi package/feeds/packages/glib2}"
+    # 包名按名解析路径（base 树或任意 feed），避免写死 feeds/packages 前缀
+    PREFLIGHT_PKGS="${PREFLIGHT_PKGS-libffi glib2}"
     PREFLIGHT_TARGETS=""
-    for p in $PREFLIGHT_PKGS; do
-        case "$p" in
-            */compile) PREFLIGHT_TARGETS="$PREFLIGHT_TARGETS $p" ;;
-            *) PREFLIGHT_TARGETS="$PREFLIGHT_TARGETS $p/compile" ;;
-        esac
+    for name in $PREFLIGHT_PKGS; do
+        d=""
+        for cand in "package/libs/$name" "package/feeds/packages/libs/$name"; do
+            [[ -d "$cand" ]] && { d="$cand"; break; }
+        done
+        if [[ -z "$d" ]]; then
+            d=$(ls -d package/*/"$name" package/feeds/*/"$name" package/feeds/*/*/"$name" 2>/dev/null | head -1)
+        fi
+        if [[ -z "$d" ]]; then
+            echo "=== 前置闸：源码树里找不到 $name，跳过该包 ==="
+            continue
+        fi
+        PREFLIGHT_TARGETS="$PREFLIGHT_TARGETS ${d}/compile"
     done
     if [[ -n "${PREFLIGHT_TARGETS// /}" ]]; then
         echo "=== 前置依赖闸：$PREFLIGHT_TARGETS ==="
         if ! make -j$(($(nproc) + 1)) $PREFLIGHT_TARGETS; then
+            echo "=== 前置闸失败，用 -j1 V=s 重跑取详细原因 ==="
+            make -j1 V=s $PREFLIGHT_TARGETS 2>&1 | tail -60 || true
             echo "=== 前置闸失败：上述包依赖/打包不完整，终止，不进入全量构建 ==="
             exit 1
         fi
