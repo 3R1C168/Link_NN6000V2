@@ -134,10 +134,17 @@ fi
 if [[ $Build_Mod == "canary" ]]; then
     # 前置依赖闸：先单编高频踩坑包（依赖/打包类错误最快在这里暴露），失败即停，
     # 不浪费 3 小时全量构建。PREFLIGHT_PKGS 置空可跳过。
-    PREFLIGHT_PKGS="${PREFLIGHT_PKGS:-package/feeds/packages/libffi package/feeds/packages/glib2}"
-    if [[ -n "$PREFLIGHT_PKGS" ]]; then
-        echo "=== 前置依赖闸：$PREFLIGHT_PKGS ==="
-        if ! make -j$(($(nproc) + 1)) $PREFLIGHT_PKGS; then
+    PREFLIGHT_PKGS="${PREFLIGHT_PKGS-package/feeds/packages/libffi package/feeds/packages/glib2}"
+    PREFLIGHT_TARGETS=""
+    for p in $PREFLIGHT_PKGS; do
+        case "$p" in
+            */compile) PREFLIGHT_TARGETS="$PREFLIGHT_TARGETS $p" ;;
+            *) PREFLIGHT_TARGETS="$PREFLIGHT_TARGETS $p/compile" ;;
+        esac
+    done
+    if [[ -n "${PREFLIGHT_TARGETS// /}" ]]; then
+        echo "=== 前置依赖闸：$PREFLIGHT_TARGETS ==="
+        if ! make -j$(($(nproc) + 1)) $PREFLIGHT_TARGETS; then
             echo "=== 前置闸失败：上述包依赖/打包不完整，终止，不进入全量构建 ==="
             exit 1
         fi
