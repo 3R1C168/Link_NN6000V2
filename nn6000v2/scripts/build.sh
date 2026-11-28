@@ -134,6 +134,12 @@ fi
 if [[ $Build_Mod == "canary" ]]; then
     # 前置依赖闸：先单编高频踩坑包（依赖/打包类错误最快在这里暴露），失败即停，
     # 不浪费 3 小时全量构建。PREFLIGHT_PKGS 置空可跳过。
+    # 单编包依赖交叉工具链，工具链没建时 staging_dir 里没有 libgcc_s.so，必然失败
+    echo "=== 前置：准备 tools + toolchain ==="
+    make -j$(($(nproc) + 1)) tools/install || { echo "=== 前置失败：tools/install ==="; exit 1; }
+    make -j$(($(nproc) + 1)) toolchain/install || { echo "=== 前置失败：toolchain/install ==="; exit 1; }
+    echo "=== 前置：工具链就绪 ==="
+
     # 包名按名解析路径（base 树或任意 feed），避免写死 feeds/packages 前缀
     PREFLIGHT_PKGS="${PREFLIGHT_PKGS-libffi glib2}"
     PREFLIGHT_TARGETS=""
