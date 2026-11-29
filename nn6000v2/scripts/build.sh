@@ -60,6 +60,16 @@ fix_netfilter_kmod_clash() {
         return 1
     fi
 
+    # Linux 6.18：kmod-nft-bridge 与 kmod-nf-conntrack-bridge 同时声明
+    # nf_conntrack_bridge.ko（上游 include/netfilter.mk 把它并入 NFT_BRIDGE 模块集），
+    # 打包安装期报 file clash。该 .ko 归 kmod-nf-conntrack-bridge，故从 nft-bridge 的
+    # FILES 中剔除；重复执行无副作用。
+    if ! grep -q 'filter-out $(LINUX_DIR)/net/bridge/netfilter/nf_conntrack_bridge.ko' "$netfilter_mk" && \
+       grep -q '^  FILES:=$(foreach mod,$(NFT_BRIDGE-m),$(LINUX_DIR)/net/$(mod).ko)$' "$netfilter_mk"; then
+        echo "Dropping nf_conntrack_bridge from kmod-nft-bridge FILES (Linux 6.18 file clash)..."
+        sed -i 's@^  FILES:=\$(foreach mod,\$(NFT_BRIDGE-m),\$(LINUX_DIR)/net/\$(mod)\.ko)$@  FILES:=\$(filter-out \$(LINUX_DIR)/net/bridge/netfilter/nf_conntrack_bridge.ko,\$(foreach mod,\$(NFT_BRIDGE-m),\$(LINUX_DIR)/net/\$(mod).ko))@' "$netfilter_mk"
+    fi
+
     if grep -q 'CONFIG_IP_NF_IPTABLES_LEGACY, $(P_V4)ip_tables, ge 6.12' "$include_netfilter_mk" && \
        grep -q 'CONFIG_IP6_NF_IPTABLES_LEGACY, $(P_V6)ip6_tables, ge 6.12' "$include_netfilter_mk" && \
        grep -q 'DEPENDS:=+(!(LINUX_6_12||LINUX_6_18)):kmod-iptables' "$netfilter_mk"; then
